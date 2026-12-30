@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SMART POS – Pengimbas Barcode</title>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <style>
+    body{font-family:Arial,sans-serif;background:#f4f6fa;color:#172033;margin:0;padding:20px}
+    main{max-width:520px;margin:24px auto;background:#fff;border-radius:16px;padding:20px;box-shadow:0 4px 18px #0001}
+    h2{margin-top:0;color:#101d35}#reader{width:100%;margin:16px auto}
+    button{border:0;border-radius:9px;padding:12px 16px;background:#101d35;color:white;font-weight:bold}
+    #status{padding:12px;background:#eef4ff;border-radius:8px;margin:12px 0}
+    .small{font-size:13px;color:#657086}
+  </style>
+</head>
+<body>
+<main>
+  <h2>SMART POS KOPERASI T6</h2>
+  <p>Pengimbas barcode kamera</p>
+  <div id="status">Meminta akses kamera…</div>
+  <div id="reader"></div>
+  <p class="small">Halaman ini menggunakan kamera melalui sambungan HTTPS. Selepas barcode dikesan, kod akan dihantar semula ke tab SMART POS yang membuka halaman ini.</p>
+  <button id="stop" type="button">Hentikan kamera</button>
+</main>
+<script>
+let scanner;
+let sent = false;
+function status(message){document.getElementById('status').textContent=message;}
+async function start(){
+  if(!window.isSecureContext){status('Halaman ini mesti dibuka melalui HTTPS.');return;}
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){status('Pelayar ini tidak menyediakan akses kamera.');return;}
+  try{
+    scanner = new Html5Qrcode('reader');
+    await scanner.start(
+      {facingMode:'environment'},
+      {fps:10, qrbox:{width:280,height:150}},
+      async decodedText=>{
+        if(sent)return;
+        sent=true;
+        status('Barcode dikesan: '+decodedText);
+        if(window.opener && !window.opener.closed){
+          window.opener.postMessage({type:'SMARTPOS_BARCODE',barcode:decodedText},'*');
+          status('Barcode dihantar ke SMART POS. Anda boleh tutup tab ini.');
+        }else{
+          status('Barcode: '+decodedText+'. Tab SMART POS asal tidak ditemui.');
+        }
+        try{await scanner.stop();}catch(e){}
+      },
+      ()=>{}
+    );
+    status('Kamera aktif. Halakan kamera ke barcode.');
+  }catch(err){
+    status('Tidak dapat membuka kamera: '+(err && err.message ? err.message : err)+'. Semak kebenaran kamera Chrome.');
+  }
+}
+document.getElementById('stop').addEventListener('click',async()=>{
+  if(scanner){try{await scanner.stop();status('Kamera dihentikan.');}catch(e){status('Kamera sudah dihentikan.');}}
+});
+start();
+</script>
+</body>
+</html>
