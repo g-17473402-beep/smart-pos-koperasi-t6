@@ -20,38 +20,47 @@
   <p>Pengimbas barcode kamera</p>
   <div id="status">Meminta akses kamera…</div>
   <div id="reader"></div>
-  <p class="small">Halaman ini menggunakan kamera melalui sambungan HTTPS. Selepas barcode dikesan, kod akan dihantar semula ke tab SMART POS yang membuka halaman ini.</p>
+  <p class="small">Selepas barcode dikesan, halaman ini akan kembali ke SMART POS secara automatik dan membawa kod barcode.</p>
   <button id="stop" type="button">Hentikan kamera</button>
 </main>
 <script>
 let scanner;
-let sent = false;
+let sent=false;
+const params=new URLSearchParams(location.search);
+const returnUrl=params.get('returnUrl');
+const target=params.get('target')||'sale';
 function status(message){document.getElementById('status').textContent=message;}
+function returnToPos(code){
+  if(!returnUrl){
+    status('Barcode '+code+' dikesan, tetapi pautan kembali tiada. Buka scanner melalui butang Kamera dalam SMART POS.');
+    return;
+  }
+  try{
+    const destination=new URL(returnUrl);
+    destination.searchParams.set('smartposBarcode',code);
+    destination.searchParams.set('smartposTarget',target);
+    status('Barcode '+code+' berjaya dibaca. Kembali ke SMART POS…');
+    location.replace(destination.toString());
+  }catch(e){
+    status('Pautan kembali tidak sah: '+e.message);
+  }
+}
 async function start(){
   if(!window.isSecureContext){status('Halaman ini mesti dibuka melalui HTTPS.');return;}
-  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){status('Pelayar ini tidak menyediakan akses kamera.');return;}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){status('Pelayar ini tidak menyediakan akses kamera.');return;}
   try{
-    scanner = new Html5Qrcode('reader');
-    await scanner.start(
-      {facingMode:'environment'},
-      {fps:10, qrbox:{width:280,height:150}},
+    scanner=new Html5Qrcode('reader');
+    await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:280,height:150}},
       async decodedText=>{
         if(sent)return;
         sent=true;
         status('Barcode dikesan: '+decodedText);
-        if(window.opener && !window.opener.closed){
-          window.opener.postMessage({type:'SMARTPOS_BARCODE',barcode:decodedText},'*');
-          status('Barcode dihantar ke SMART POS. Anda boleh tutup tab ini.');
-        }else{
-          status('Barcode: '+decodedText+'. Tab SMART POS asal tidak ditemui.');
-        }
         try{await scanner.stop();}catch(e){}
-      },
-      ()=>{}
-    );
+        returnToPos(decodedText);
+      },()=>{});
     status('Kamera aktif. Halakan kamera ke barcode.');
   }catch(err){
-    status('Tidak dapat membuka kamera: '+(err && err.message ? err.message : err)+'. Semak kebenaran kamera Chrome.');
+    status('Tidak dapat membuka kamera: '+(err&&err.message?err.message:err)+'. Semak kebenaran kamera Chrome.');
   }
 }
 document.getElementById('stop').addEventListener('click',async()=>{
